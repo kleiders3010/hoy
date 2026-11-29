@@ -356,10 +356,10 @@ fun JournalPane(
                     if (PhoneHooks.lockAvailable != null || PhoneHooks.passcodeLock) item(tr("Lock Hoy"), "menuLock") { lock = true }
                     env.onExport?.let { ex ->
                         item(tr("Export as Markdown files (zip)"), "exportMd") {
-                            runCatching { ex(com.jurisgames.hoy.core.exportFileStem("Hoy " + list.name) + ".zip", "application/zip", journalZip(node, list)) }
+                            runCatching { ex(com.jurisgames.hoy.core.exportFileStem("Hoy " + list.name + " " + java.time.LocalDate.now()) + ".zip", "application/zip", journalZip(node, list)) }
                         }
                         item(tr("Export as one JSON file"), "exportJson") {
-                            runCatching { ex(com.jurisgames.hoy.core.exportFileStem("Hoy " + list.name) + ".json", "application/json", node.journalExportJson(list.id).toByteArray(Charsets.UTF_8)) }
+                            runCatching { ex(com.jurisgames.hoy.core.exportFileStem("Hoy " + list.name + " " + java.time.LocalDate.now()) + ".json", "application/json", node.journalExportJson(list.id).toByteArray(Charsets.UTF_8)) }
                         }
                     }
                     env.onImport?.let { im ->
