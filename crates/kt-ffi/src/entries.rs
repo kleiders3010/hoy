@@ -58,6 +58,12 @@ pub struct ImportedItem {
 }
 
 #[derive(Clone, Debug, uniffi::Record)]
+pub struct DeletedJournalItem {
+    pub list: crate::ListItem,
+    pub entries: u32,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
 pub struct MdFile {
     pub name: String,
     pub content: String,
@@ -143,6 +149,32 @@ impl KtNode {
     /// One Markdown file per entry (the app zips them).
     pub fn journal_export_markdown(&self, list_id: String) -> Result<Vec<MdFile>, KtError> {
         Ok(e::export_markdown(&self.all_entries(&list_id)?).into_iter().map(|(name, content)| MdFile { name, content }).collect())
+    }
+
+    /// Deleted journals (cold UX review U-H3: "Recently deleted"), each with how many entries it has; put one back
+    /// with `restore_list`.
+    pub fn deleted_journals(&self) -> Vec<DeletedJournalItem> {
+        self.app
+            .deleted_lists()
+            .into_iter()
+            .map(|l| {
+                let n = self.app.read(&l, |d| e::entries(d).len()).unwrap_or(0) as u32;
+                DeletedJournalItem { list: self.list_item(l), entries: n }
+            })
+            .collect()
+    }
+
+    /// Restore a backup file on a device already in use (cold UX review U-H1): its journals' entries are added to
+    /// the journals here with the same names (new journals for the others). `skipped` = journals added.
+    pub fn merge_backup(&self, backup: Vec<u8>, password: Option<String>, today: String) -> Result<ImportedItem, KtError> {
+        let b = match kt_engine::replica::backup::open_with(&backup, password.as_deref()) {
+            Ok(b) => b,
+            Err(_) if kt_engine::replica::backup::needs_password(&backup) => return Err(fail(kt_engine::replica::backup::WRONG_PASSWORD)),
+            Err(_) => return Err(fail("This isn't a Hoy backup file.")),
+        };
+        let (journals, added, same) = self.app.merge_backup(&b, &today, now_ms()).map_err(fail)?;
+        self.notify();
+        Ok(ImportedItem { added: added as u32, same: same as u32, skipped: journals as u32 })
     }
 
     /// Add the entries of a Hoy JSON file (entries already here are left alone).

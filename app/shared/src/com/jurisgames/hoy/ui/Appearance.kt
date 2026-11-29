@@ -199,8 +199,12 @@ fun StyleDialog(node: KtNode, list: ListItem, onDone: () -> Unit, onClose: () ->
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(icon == null, { icon = null }, label = { Text(tr("None")) }, modifier = Modifier.testTag("icon-none"))
-                    for (i in listIcons()) {
-                        FilterChip(icon == i.id, { icon = i.id }, label = { Text(i.symbol) }, modifier = Modifier.testTag("pick-" + i.id))
+                    // U-H18: a journal's icons, each with a spoken name (the core's to-do icons stay readable, not offered)
+                    val all = listIcons().associateBy { it.id }
+                    for (id in JOURNAL_ICONS.keys.filter { it in all } + listOfNotNull(icon?.takeIf { it in all && it !in JOURNAL_ICONS })) {
+                        val i = all.getValue(id)
+                        FilterChip(icon == i.id, { icon = i.id }, label = { Text(i.symbol) },
+                            modifier = Modifier.testTag("pick-" + i.id).semantics { contentDescription = tr(JOURNAL_ICONS[i.id] ?: i.id) })
                     }
                 }
             }
@@ -219,3 +223,9 @@ fun darkMode(dataDir: String): DarkMode {
 fun setDarkMode(dataDir: String, m: DarkMode) {
     runCatching { java.io.File(dataDir, "dark_mode").writeText(m.key) }
 }
+
+/** U-H18: the icons a journal is offered, with their spoken names. */
+val JOURNAL_ICONS: Map<String, String> = linkedMapOf(
+    "book" to "Book", "pen" to "Pen", "sun" to "Sun", "moon" to "Moon", "heart" to "Heart", "star" to "Star",
+    "leaf" to "Leaf", "cloud" to "Cloud", "plane" to "Travel", "music" to "Music", "idea" to "Idea", "home" to "Home", "work" to "Work",
+)

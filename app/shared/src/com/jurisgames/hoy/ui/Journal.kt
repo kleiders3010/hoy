@@ -68,6 +68,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -170,10 +174,11 @@ fun moodColor(m: Long): Color = when (m) {
 
 /** A face drawn for mood 1..5: the mouth goes from a frown to a wide smile (no emoji font needed). */
 @Composable
-fun MoodFace(m: Long, size: Dp, modifier: Modifier = Modifier, filled: Boolean = true) {
+fun MoodFace(m: Long, size: Dp, modifier: Modifier = Modifier, filled: Boolean = true, describe: Boolean = true) {
     val c = moodColor(m)
     val ink = if (filled) Color(0xFF263238) else c
-    Canvas(modifier.size(size).semantics { contentDescription = moodWord(m) }) {
+    // inside a control that already says the mood, the face says nothing (it would be read twice)
+    Canvas(modifier.size(size).let { if (describe) it.semantics { contentDescription = moodWord(m) } else it }) {
         val w = this.size.width
         val stroke = w * 0.07f
         if (filled) drawCircle(c, radius = w / 2) else drawCircle(c, radius = w / 2 - stroke / 2, style = Stroke(stroke))
@@ -194,13 +199,21 @@ fun MoodFace(m: Long, size: Dp, modifier: Modifier = Modifier, filled: Boolean =
 /** The five faces in a row; tapping the chosen one again clears it. */
 @Composable
 fun MoodRow(mood: Long, onPick: (Long) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    // U-H7 (rules 173, 209): each face is a radio button with its word and a selected state; the picked one says that
+    // tapping it again clears the mood
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         for (m in 1L..5L) {
             val on = m == mood
             Box(
-                Modifier.size(48.dp).clip48(on).clickable { onPick(if (on) 0L else m) }.testTag("mood-$m"),
+                Modifier.size(48.dp).clip48(on)
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { onPick(if (on) 0L else m) })
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = moodWord(m)
+                        stateDescription = if (on) tr("Picked. Tap again to clear") else tr("Not picked")
+                    }
+                    .testTag("mood-$m"),
                 contentAlignment = Alignment.Center,
-            ) { MoodFace(m, if (on) 36.dp else 30.dp, filled = on) }
+            ) { MoodFace(m, if (on) 36.dp else 30.dp, filled = on, describe = false) }
         }
     }
 }
@@ -292,7 +305,15 @@ fun JournalPane(
     var menuOpen by remember { mutableStateOf(false) }
     var reminders by remember { mutableStateOf(false) }
     var lock by remember { mutableStateOf(false) }
-    keyAdd?.value?.let { k -> LaunchedEffect(k) { editing = Editing(null, today()); keyAdd.value = null } }
+    // keys from the window (U-H22): "new" a new entry, "search" Ctrl+F, "escape" closes the editor or goes back to the timeline
+    keyAdd?.value?.let { k -> LaunchedEffect(k) {
+        when (k) {
+            "search" -> { editing = null; view = "search" }
+            "escape" -> if (editing != null) editing = null else view = "timeline"
+            else -> editing = Editing(null, today())
+        }
+        keyAdd.value = null
+    } }
 
     fun undoable(message: String, undo: () -> Unit) {
         snackbar.currentSnackbarData?.dismiss()
@@ -332,7 +353,7 @@ fun JournalPane(
                         DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; act() }, modifier = Modifier.testTag(tag))
                     }
                     if (PhoneHooks.askNotifications != null) item(tr("Daily reminder"), "menuReminders") { reminders = true }
-                    if (PhoneHooks.lockAvailable != null) item(tr("Lock Hoy"), "menuLock") { lock = true }
+                    if (PhoneHooks.lockAvailable != null || PhoneHooks.passcodeLock) item(tr("Lock Hoy"), "menuLock") { lock = true }
                     env.onExport?.let { ex ->
                         item(tr("Export as Markdown files (zip)"), "exportMd") {
                             runCatching { ex(com.jurisgames.hoy.core.exportFileStem("Hoy " + list.name) + ".zip", "application/zip", journalZip(node, list)) }
@@ -422,7 +443,7 @@ private fun Timeline(env: Env, list: ListItem, all: List<EntryItem>, day: String
         }
         if (all.isEmpty()) item(key = "empty") {
             Text(
-                tr("Your entries show here, newest first. They stay on your own devices: link your phone and computer in ☰ and each one has the whole journal."),
+                tr("Your entries show here, newest first. They stay on your own devices: link your phone and computer with Show a link code, in the menu, and each one has the whole journal."),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(24.dp).testTag("emptyJournal"),
             )
@@ -430,7 +451,7 @@ private fun Timeline(env: Env, list: ListItem, all: List<EntryItem>, day: String
         val byMonth = past.groupBy { it.day.take(7) }
         for ((m, rows) in byMonth) {
             val title = runCatching { monthTitle(YearMonth.parse(m)) }.getOrDefault(m)
-            item(key = "m$m") { Header(title + " · " + rows.size, "month-$m") }
+            item(key = "m$m") { Header(title, "month-$m") } // U-H16: no bare count that disagrees with "N entries this month"
             items(rows, key = { "e" + it.id }) { e -> EntryCard(e, accent) { open(e.id, e.day) } }
         }
         item { Spacer(Modifier.size(24.dp)) }
@@ -456,13 +477,27 @@ private fun EntryCard(e: EntryItem, accent: Color, label: String? = null, body: 
                 if (e.title.isNotBlank()) Text(e.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 else if (e.text.isNotBlank()) Text(e.text, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                if (e.allTags.isNotEmpty()) Text(e.allTags.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.bodySmall, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // U-H15: a #tag already in the shown text isn't listed a second time under it
+                val shown = (e.title + " " + e.text.lineSequence().take(3).joinToString(" ")).lowercase()
+                val extra = e.allTags.filter { t -> !Regex("#" + Regex.escape(t) + "(?![\\p{L}\\p{N}_-])").containsMatchIn(shown) }
+                if (extra.isNotEmpty()) Text(extra.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.bodySmall, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
 // ---- calendar --------------------------------------------------------------------------------
+
+/** What a calendar cell says to a screen reader. */
+private fun dayWords(d: LocalDate, n: Int, mood: Long): String {
+    val day = shortName(java.time.format.DateTimeFormatter.ofPattern(if (Lang.spanish) "EEEE d 'de' MMMM" else "EEEE, MMMM d", Lang.locale).format(d))
+    val what = when {
+        n == 0 -> tr("no entry")
+        n == 1 -> tr("1 entry")
+        else -> tr("{n} entries", "n" to n)
+    }
+    return if (mood > 0) "$day: ${moodWord(mood)}, $what" else "$day: $what"
+}
 
 @Composable
 private fun CalendarView(env: Env, list: ListItem, all: List<EntryItem>, accent: Color, open: (String?, String) -> Unit) {
@@ -474,7 +509,7 @@ private fun CalendarView(env: Env, list: ListItem, all: List<EntryItem>, accent:
     val first = WeekFields.of(if (Lang.spanish) java.util.Locale.forLanguageTag("es-AR") else java.util.Locale.US).firstDayOfWeek
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { ym = month.minusMonths(1).toString() }, modifier = Modifier.testTag("monthBack")) { Icon(Ic.Back, tr("Previous month")) }
+            IconButton(onClick = { ym = month.minusMonths(1).toString() }, modifier = Modifier.testTag("monthBack")) { Icon(Ic.Left, tr("Previous month")) }
             Text(monthTitle(month), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).testTag("monthTitle"))
             val canNext = month.isBefore(YearMonth.from(now))
             IconButton(onClick = { if (canNext) ym = month.plusMonths(1).toString() }, enabled = canNext, modifier = Modifier.testTag("monthNext")) { Icon(Ic.Right, tr("Next month")) }
@@ -491,7 +526,7 @@ private fun CalendarView(env: Env, list: ListItem, all: List<EntryItem>, accent:
             Row(Modifier.fillMaxWidth()) {
                 for (k in 0 until 7) {
                     val n = week * 7 + k - lead + 1
-                    Box(Modifier.weight(1f).aspectRatio(1f).padding(2.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).aspectRatio(1f).padding(1.dp), contentAlignment = Alignment.Center) {
                         if (n in 1..month.lengthOfMonth()) {
                             val d = month.atDay(n)
                             val key = d.toString()
@@ -501,11 +536,16 @@ private fun CalendarView(env: Env, list: ListItem, all: List<EntryItem>, accent:
                             Column(
                                 Modifier.fillMaxSize().background(if (sel) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(12.dp))
                                     .let { if (d == now) it.border(1.dp, accent, RoundedCornerShape(12.dp)) else it }
-                                    .clickable(enabled = !future) { picked = key }.testTag("day-$key"),
+                                    .clickable(enabled = !future) { picked = key }
+                                    // U-H8: "Monday, November 16: Good, 1 entry", not "16"
+                                    .semantics(mergeDescendants = true) { contentDescription = dayWords(d, mark?.count?.toInt() ?: 0, mark?.mood ?: 0L) }
+                                    .testTag("day-$key"),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                             ) {
                                 Text("$n", style = MaterialTheme.typography.bodyMedium, color = if (future) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface)
-                                Box(Modifier.size(8.dp).background(if (mark != null) (if (mark.mood > 0) moodColor(mark.mood) else accent) else Color.Transparent, CircleShape).testTag(if (mark != null) "dot-$key" else "nodot-$key"))
+                                // a mood shows as its face (told apart by shape, not colour alone: rule 161); no mood, a dot
+                                if (mark != null && mark.mood > 0) MoodFace(mark.mood, 14.dp, Modifier.testTag("dot-$key"), describe = false)
+                                else Box(Modifier.size(8.dp).background(if (mark != null) accent else Color.Transparent, CircleShape).testTag(if (mark != null) "dot-$key" else "nodot-$key"))
                             }
                         }
                     }
@@ -589,6 +629,9 @@ private fun EntryEditor(env: Env, list: ListItem, startId: String?, startDay: St
     var tags by remember { mutableStateOf(start?.tags ?: emptyList()) }
     var tagIn by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf<String?>(null) }
+    // U-H20: "Saved" shows for 2 s after a save, then gives its room back to the day
+    var savedAt by remember { mutableStateOf(0L) }
+    LaunchedEffect(savedAt) { if (savedAt != 0L) { kotlinx.coroutines.delay(2000); if (saved == tr("Saved")) saved = null } }
     var pickDay by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var dirty by remember { mutableStateOf(false) }
@@ -598,7 +641,7 @@ private fun EntryEditor(env: Env, list: ListItem, startId: String?, startDay: St
         if (!dirty) return
         if (id == null && empty) return
         runCatching { node.setEntry(list.id, id, day, today(), title, text, mood, tags) }
-            .onSuccess { id = it; dirty = false; saved = tr("Saved"); env.changed() }
+            .onSuccess { id = it; dirty = false; saved = tr("Saved"); savedAt = System.nanoTime(); env.changed() }
             .onFailure { saved = userError(it, tr("Couldn't save. Try again.")) }
     }
 
@@ -664,6 +707,9 @@ private fun EntryEditor(env: Env, list: ListItem, startId: String?, startDay: St
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (t in tags) InputChip(true, { tags = tags - t; dirty = true }, label = { Text("#$t") },
                     trailingIcon = { Icon(Ic.Close, tr("Remove {tag}", "tag" to "#$t"), Modifier.size(16.dp)) }, modifier = Modifier.testTag("chip-$t"))
+                // U-H15: the #words in the text are tags too: shown here, removed by editing the text
+                val inText = remember(title, text) { Regex("(?<![\\p{L}\\p{N}#&])#([\\p{L}\\p{N}_-]*\\p{L}[\\p{L}\\p{N}_-]*)").findAll(title + " " + text).map { it.groupValues[1].lowercase() }.distinct().filter { it !in tags }.toList() }
+                for (t in inText) androidx.compose.material3.AssistChip({}, label = { Text("#$t") }, enabled = false, modifier = Modifier.testTag("textTag-$t"))
             }
             OutlinedTextField(tagIn, { v -> if (v.endsWith(" ") || v.endsWith(",")) { tagIn = v.dropLast(1); addTag() } else tagIn = v }, singleLine = true,
                 placeholder = { Text(tr("Add a tag")) },
@@ -699,7 +745,13 @@ fun FirstHome(env: Env, onLinkThis: () -> Unit, onMenu: (() -> Unit)?, open: (Li
             Spacer(Modifier.weight(1f))
             Text(tr("Already writing in Hoy on another device?"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
             TextButton(onClick = onLinkThis, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("firstLink")) {
-                Text(tr("Link to my other phone or computer"))
+                Text(tr("Enter a link code"))
+            }
+            // U-H1: a new phone with a backup file starts here, not by writing first
+            env.onRestore?.let { r ->
+                TextButton(onClick = r, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("firstRestore")) {
+                    Text(tr("Restore from a backup file"))
+                }
             }
         }
     }

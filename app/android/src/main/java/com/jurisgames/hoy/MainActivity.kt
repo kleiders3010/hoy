@@ -1,5 +1,7 @@
 package com.jurisgames.hoy
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.pointer.pointerInput
 import com.jurisgames.hoy.ui.tr
 import android.Manifest
 import android.content.Intent
@@ -76,7 +78,7 @@ class MainActivity : ComponentActivity() {
                 scope.launch {
                     val ok = withContext(Dispatchers.IO) { runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) } }.isSuccess }
                     if (!ok) runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } // never a half file (APP-RULE 226)
-                    Toast.makeText(this@MainActivity, if (ok) tr("Exported") else tr("Couldn't save the file"), Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, if (ok) savedAs(uri) else tr("Couldn't save the file"), Toast.LENGTH_LONG).show()
                 }
             }
             val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { exportTo(it) }
@@ -94,12 +96,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
             fun restore(read: () -> ByteArray, password: String?) = scope.launch {
+                var picked: ByteArray? = null
                 try {
                     val restored = withContext(Dispatchers.IO) {
                         val bytes = read()
+                        picked = bytes
                         // A password-locked backup: the app asks for its password first (audit T11).
                         if (password == null && com.jurisgames.hoy.core.backupNeedsPassword(bytes)) {
                             com.jurisgames.hoy.ui.PendingRestore.bytes = bytes
+                            null
+                        } else if (!node.isPristine()) {
+                            // U-H1: this phone is already in use: the backup's entries are added to its journals
+                            val r = node.mergeBackup(bytes, password, java.time.LocalDate.now().toString())
+                            com.jurisgames.hoy.ui.Notice.text = com.jurisgames.hoy.ui.mergedText(r)
                             null
                         } else app.restoreFrom(bytes, password)
                     }
@@ -109,7 +118,8 @@ class MainActivity : ComponentActivity() {
                     }
                 } catch (e: Exception) {
                     node = app.node
-                    Toast.makeText(this@MainActivity, com.jurisgames.hoy.ui.userError(e, tr("Restore failed")), Toast.LENGTH_LONG).show()
+                    // U-H12: a picked journal export is told apart from a broken backup
+                    Toast.makeText(this@MainActivity, com.jurisgames.hoy.ui.restoreError(e, picked), Toast.LENGTH_LONG).show()
                 }
             }
             // U-S7: every journal in one file the person keeps (Drive, Downloads), the format Restore reads.
@@ -130,21 +140,23 @@ class MainActivity : ComponentActivity() {
                     // goes only if we began writing over it, or it is empty (safety audit 2026-11-24 S4-3)
                     val empty = { runCatching { contentResolver.openAssetFileDescriptor(uri, "r")!!.use { it.length == 0L } }.getOrDefault(false) }
                     if (!ok && (touched || withContext(Dispatchers.IO) { empty() })) runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) }
-                    Toast.makeText(this@MainActivity, if (ok) tr("Backup saved") else tr("Couldn't save the backup"), Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, if (ok) savedAs(uri) else tr("Couldn't save the backup"), Toast.LENGTH_LONG).show()
                 }
             }
             val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) restore({ contentResolver.openInputStream(uri)!!.use { it.readBytes() } }, null)
             }
-            if (locked.value) { LockScreen { unlock() }; return@setContent }
+            // U-H14: the journal stays composed under the lock (an entry being written is still open after unlocking);
+            // while locked it says nothing to a screen reader and the lock screen covers it
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().then(if (locked.value) androidx.compose.ui.Modifier.clearAndSetSemantics {} else androidx.compose.ui.Modifier)) {
             HoyApp(node, onPickImage = { done ->
                 onPicked = done
                 pickImage.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }, decodeImage = Images::decode, dynamicScheme = if (Build.VERSION.SDK_INT >= 31) { dark -> if (dark) androidx.compose.material3.dynamicDarkColorScheme(this) else androidx.compose.material3.dynamicLightColorScheme(this) } else null, onShare = { link ->
+            }, decodeImage = Images::decode, dynamicScheme = if (Build.VERSION.SDK_INT >= 31) { dark -> if (dark) androidx.compose.material3.dynamicDarkColorScheme(this@MainActivity) else androidx.compose.material3.dynamicLightColorScheme(this@MainActivity) } else null, onShare = { link ->
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), tr("Share link")))
             }, update = update.value, required = required.value, onUpdate = { link ->
                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)))
-            }, onScan = { QrScanner.scan(this, it) }, openedCode = opened.value, onSettings = { s ->
+            }, onScan = { QrScanner.scan(this@MainActivity, it) }, openedCode = opened.value, onSettings = { s ->
                 app.applyBackgroundSync(s.syncInBackground)
                 if (s.notifyChanges && !notifyChangesWas) askForNotificationsWhenShared(force = true)
                 notifyChangesWas = s.notifyChanges
@@ -156,8 +168,8 @@ class MainActivity : ComponentActivity() {
                 importing = done
                 importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             })
-            // Only someone with a shared list is told about shared lists (cold UX review U-T5).
-            var blocked by remember { mutableStateOf(app.node.groups().any { !it.personal } && BackgroundCheck.shouldExplain(this@MainActivity)) }
+            // U-H11: told once this phone is linked to another device (Hoy has no shared lists; U-T5 asked only those)
+            var blocked by remember { mutableStateOf(app.node.devices().size > 1 && BackgroundCheck.shouldExplain(this@MainActivity)) }
             if (blocked) androidx.compose.material3.AlertDialog(
                 onDismissRequest = { blocked = false },
                 title = { androidx.compose.material3.Text(tr("Updates only while the app is open")) },
@@ -169,21 +181,18 @@ class MainActivity : ComponentActivity() {
                 },
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { blocked = false }) { androidx.compose.material3.Text(tr("Not now")) } },
             )
+            }
+            if (locked.value) LockScreen(node) { unlock() }
         }
-        holdSplash()
+        // U-H22: no splash hold: the journal is on this phone already, and the timeline redraws when a sync lands
     }
 
-    /** The splash stays until the first sync round or ~1.5 s (DESIGN §8), so lists open current. */
-    private fun holdSplash() {
-        val shownAt = android.os.SystemClock.uptimeMillis()
-        val content = findViewById<android.view.View>(android.R.id.content)
-        content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                val ready = app.node.firstRoundDone() || android.os.SystemClock.uptimeMillis() - shownAt > 1500
-                if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
-                return ready
-            }
-        })
+    /** U-H13 (rule 206): a saved file is announced by the name the person will look for ("Saved “Hoy My journal.zip”"). */
+    private fun savedAs(uri: android.net.Uri): String {
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull()
+        return if (name.isNullOrBlank()) tr("Saved") else tr("Saved “{name}” where you picked", "name" to name)
     }
 
     /** A newer version, if the daily check found one. */
@@ -384,9 +393,10 @@ private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray? {
 
 /** What shows while Hoy is locked: nothing of the journal, one button that asks for the screen lock again. */
 @androidx.compose.runtime.Composable
-private fun LockScreen(onUnlock: () -> Unit) {
-    androidx.compose.material3.MaterialTheme {
-        androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
+private fun LockScreen(node: com.jurisgames.hoy.core.KtNode, onUnlock: () -> Unit) {
+    // U-H14: in the app's own theme (dark stays dark); opaque and taking every touch, over the journal
+    com.jurisgames.hoy.ui.AppTheme(node, 0, null) {
+        androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
             androidx.compose.foundation.layout.Column(
                 androidx.compose.ui.Modifier.fillMaxSize(),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,

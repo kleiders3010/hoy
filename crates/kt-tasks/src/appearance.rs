@@ -20,7 +20,7 @@ pub const LIST_HUES: [f64; 14] = [0.0, 25.0, 50.0, 75.0, 100.0, 130.0, 160.0, 19
 
 /// List icons, by ID (stored in the list). IDs are only ever added: an ID a newer version
 /// added shows the default icon here.
-pub const LIST_ICONS: [(&str, &str); 16] = [
+pub const LIST_ICONS: [(&str, &str); 21] = [
     ("check", "✔"),
     ("cart", "🛒"),
     ("home", "🏠"),
@@ -37,6 +37,12 @@ pub const LIST_ICONS: [(&str, &str); 16] = [
     ("music", "🎵"),
     ("sport", "⚽"),
     ("idea", "💡"),
+    // Hoy (cold UX review U-H18): journal icons
+    ("sun", "☀"),
+    ("moon", "🌙"),
+    ("pen", "✏"),
+    ("leaf", "🍃"),
+    ("cloud", "☁"),
 ];
 
 /// Chroma per vividness level (soft, normal, vivid); HCT clamps to what the screen can show.

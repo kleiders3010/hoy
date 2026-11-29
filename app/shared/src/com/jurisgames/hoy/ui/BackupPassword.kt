@@ -110,3 +110,18 @@ fun RestorePasswordDialog(backup: ByteArray, onRestore: (String) -> Unit, onCanc
         },
     )
 }
+
+/** U-H1: what a backup restored on a device already in use added. */
+fun mergedText(r: com.jurisgames.hoy.core.ImportedItem): String = when {
+    r.added == 0u -> tr("Nothing new in that backup: its entries are already here")
+    r.skipped == 0u -> if (r.added == 1u) tr("Added 1 entry from the backup") else tr("Added {n} entries from the backup", "n" to r.added)
+    else -> tr("Added {n} entries from the backup ({j} new journals)", "n" to r.added, "j" to r.skipped)
+}
+
+/** U-H12: why a restore failed, in words that say what to do; a journal export picked by mistake is named as one. */
+fun restoreError(e: Throwable, bytes: ByteArray?): String {
+    val head = bytes?.let { String(it, 0, minOf(it.size, 200), Charsets.UTF_8).trimStart() }.orEmpty()
+    if (head.startsWith("{") && head.contains("\"hoy\"")) return tr("That is a journal export, not a backup. Open the journal's ⋮ menu › Import a Hoy JSON file.")
+    if (head.startsWith("PK")) return tr("That is a Markdown export (a zip), not a backup. Pick a .ktbackup file.")
+    return userError(e, tr("Restore failed: that file isn't a Hoy backup."))
+}

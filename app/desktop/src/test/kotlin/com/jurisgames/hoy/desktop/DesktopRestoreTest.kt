@@ -44,7 +44,8 @@ class DesktopRestoreTest {
         rule.onNodeWithTag("restore").performClick()
         rule.waitUntil(20_000) { rule.onAllNodes(hasTestTag("list-Diary")).fetchSemanticsNodes().isNotEmpty() }
         check(rule.onAllNodes(hasTestTag("restoredInfo")).fetchSemanticsNodes().isNotEmpty())
-        check(rule.onAllNodes(hasTestTag("restore")).fetchSemanticsNodes().isEmpty()) { "no restore offer once there are lists" }
+        // APP-RULE 273 (Hoy U-H1): Restore stays offered once there are journals (on a device in use it merges)
+        check(rule.onAllNodes(hasTestTag("restore")).fetchSemanticsNodes().isNotEmpty()) { "restore stays in the menu" }
         val n = node.value
         check(n.displayName() == "Alex")
         check(n.journalEntries(n.lists().first { it.name == "Diary" }.id).single().text == "private note") // pinned: a restore brings back what was backed up

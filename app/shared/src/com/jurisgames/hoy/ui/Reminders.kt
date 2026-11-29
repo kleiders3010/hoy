@@ -32,7 +32,8 @@ import java.io.File
 data class ReminderPrefs(
     val daily: Boolean = false,
     /** Minutes after midnight, device time. */
-    val at: Int = 9 * 60,
+    // U-H10: evening, when there is a day to write about (a 9:00 "How was today?" came before the day)
+    val at: Int = 21 * 60,
     /** The offer was answered (Turn on or No thanks): it isn't shown again. */
     val offered: Boolean = false,
 ) {
@@ -59,6 +60,58 @@ object PhoneHooks {
     @Volatile var lockAvailable: (() -> Boolean)? = null
     /** The lock was turned on or off. */
     @Volatile var onLockChanged: (() -> Unit)? = null
+    /** U-H9: a computer locks Hoy with a passcode of its own (it has no screen lock Hoy can ask for). */
+    @Volatile var passcodeLock: Boolean = false
+}
+
+/**
+ * U-H9: the computer's passcode (a salted PBKDF2 hash in a file next to the app's data). It keeps other people at this
+ * computer out of Hoy's window; it doesn't encrypt Hoy's files (said where it is turned on).
+ */
+object Passcode {
+    const val FILE = "ui-lock-passcode"
+    const val MIN = 4
+    private const val ROUNDS = 120_000
+    private fun hash(code: String, salt: ByteArray): ByteArray {
+        val spec = javax.crypto.spec.PBEKeySpec(code.toCharArray(), salt, ROUNDS, 256)
+        return javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+    }
+    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+    fun isSet(dir: String): Boolean = File(dir, FILE).isFile
+    fun set(dir: String, code: String) {
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        File(dir, FILE).writeText(hex(salt) + ":" + hex(hash(code, salt)))
+    }
+    fun clear(dir: String) { File(dir, FILE).delete() }
+    fun opens(dir: String, code: String): Boolean = runCatching {
+        val (salt, want) = File(dir, FILE).readText().trim().split(':', limit = 2)
+        val sb = salt.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        java.security.MessageDigest.isEqual(hash(code, sb), want.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+    }.getOrDefault(false)
+}
+
+/** U-H9: what the computer shows while Hoy is locked: the passcode, nothing of the journal. */
+@Composable
+fun PasscodeScreen(dir: String, onOpen: () -> Unit) {
+    var code by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    var forgot by remember { mutableStateOf(false) }
+    fun go() { if (Passcode.opens(dir, code)) onOpen() else { wrong = true; code = "" } }
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 96.dp), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 360.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(tr("Hoy is locked"), style = MaterialTheme.typography.headlineSmall)
+            androidx.compose.material3.OutlinedTextField(code, { code = it; wrong = false }, singleLine = true, label = { Text(tr("Passcode")) },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { go() }),
+                isError = wrong, supportingText = { if (wrong) Text(tr("That isn't the passcode.")) },
+                modifier = Modifier.fillMaxWidth().testTag("passcodeIn"))
+            androidx.compose.material3.Button(onClick = ::go, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("passcodeGo")) { Text(tr("Open")) }
+            TextButton(onClick = { forgot = !forgot }, modifier = Modifier.testTag("passcodeForgot")) { Text(tr("Forgot it?")) }
+            if (forgot) Text(tr("Quit Hoy from its tray icon, delete the file {file} in {dir}, and open Hoy again. Your journals stay.", "file" to Passcode.FILE, "dir" to dir),
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 /** Hoy asks for the device's screen lock when it opens (per device; a plain file the phone's activity reads). */
@@ -95,9 +148,12 @@ fun ReminderOffer(env: Env) {
     fun put(n: ReminderPrefs) { p = n; n.write(dir); PhoneHooks.onRemindersChanged?.invoke() }
     androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("reminderOffer")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(tr("Hoy can remind you each day to write a few lines."))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("Hoy can remind you each day at {time} to write a few lines.", "time" to timeText(p.at)), modifier = Modifier.testTag("offerText"))
+            var pick by remember { mutableStateOf(false) }
+            if (pick) TimeDialog(p.at, onPick = { put(p.copy(at = it)) }, onClose = { pick = false })
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.Button(onClick = { put(p.copy(daily = true, offered = true)); ask { env.changed() } }, modifier = Modifier.testTag("offerOn")) { Text(tr("Turn on")) }
+                TextButton(onClick = { pick = true }, modifier = Modifier.testTag("offerTime")) { Text(tr("Change time")) }
                 TextButton(onClick = { put(p.copy(offered = true)) }, modifier = Modifier.testTag("offerNo")) { Text(tr("No thanks")) }
             }
         }
@@ -151,6 +207,7 @@ fun RemindersDialog(env: Env, onClose: () -> Unit) {
 fun LockDialog(env: Env, onClose: () -> Unit) {
     val dir = env.node.dataDir()
     var on by remember { mutableStateOf(LockPrefs.on(dir)) }
+    if (PhoneHooks.passcodeLock) return PasscodeDialog(dir, onClose)
     val can = remember { PhoneHooks.lockAvailable?.invoke() ?: false }
     AlertDialog(
         onDismissRequest = onClose,
@@ -169,6 +226,43 @@ fun LockDialog(env: Env, onClose: () -> Unit) {
                     Switch(on, null, enabled = can || on)
                 }
                 Text(tr("Hoy asks again after it has been in the background for a minute. Without your screen lock, Hoy shows nothing."), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+    )
+}
+
+/** U-H9: Lock Hoy on a computer: set a passcode (twice), or turn the lock off. */
+@Composable
+private fun PasscodeDialog(dir: String, onClose: () -> Unit) {
+    var on by remember { mutableStateOf(Passcode.isSet(dir)) }
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    var said by remember { mutableStateOf("") }
+    val pw = androidx.compose.ui.text.input.PasswordVisualTransformation()
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            if (on) TextButton(onClick = { Passcode.clear(dir); on = false; said = tr("Lock is off") ; PhoneHooks.onLockChanged?.invoke() }, modifier = Modifier.testTag("passcodeOff")) { Text(tr("Turn the lock off")) }
+            else TextButton(onClick = {
+                said = when {
+                    a.length < Passcode.MIN -> tr("Use at least {n} characters.", "n" to Passcode.MIN)
+                    a != b -> tr("The two don't match.")
+                    else -> { Passcode.set(dir, a); on = true; PhoneHooks.onLockChanged?.invoke(); tr("Lock is on") }
+                }
+            }, modifier = Modifier.testTag("passcodeSet")) { Text(tr("Set passcode")) }
+        },
+        dismissButton = { TextButton(onClick = onClose, modifier = Modifier.testTag("lockDone")) { Text(tr("Done")) } },
+        title = { Text(tr("Lock Hoy")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (on) tr("Hoy asks for your passcode when it opens and after it has been in the tray for a minute.")
+                    else tr("Hoy will ask for this passcode when it opens and after it has been in the tray for a minute."))
+                if (!on) {
+                    androidx.compose.material3.OutlinedTextField(a, { a = it; said = "" }, singleLine = true, label = { Text(tr("Passcode")) }, visualTransformation = pw, modifier = Modifier.fillMaxWidth().testTag("passcodeA"))
+                    androidx.compose.material3.OutlinedTextField(b, { b = it; said = "" }, singleLine = true, label = { Text(tr("Passcode again")) }, visualTransformation = pw, modifier = Modifier.fillMaxWidth().testTag("passcodeB"))
+                }
+                Text(tr("It keeps other people at this computer out of Hoy. It doesn't encrypt Hoy's files."), style = MaterialTheme.typography.bodySmall)
+                if (said.isNotEmpty()) Text(said, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("passcodeSaid"))
             }
         },
     )

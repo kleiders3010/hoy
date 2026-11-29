@@ -917,6 +917,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_delete_entry(
     ): Int
+    external fun uniffi_kt_ffi_checksum_method_ktnode_deleted_journals(
+    ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_journal_entries(
     ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_journal_entry(
@@ -936,6 +938,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_kt_ffi_checksum_method_ktnode_journal_search(
     ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_journal_tags(
+    ): Int
+    external fun uniffi_kt_ffi_checksum_method_ktnode_merge_backup(
     ): Int
     external fun uniffi_kt_ffi_checksum_method_ktnode_set_entry(
     ): Int
@@ -1151,6 +1155,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_kt_ffi_fn_method_ktnode_delete_entry(`ptr`: Long,`listId`: RustBuffer.ByValue,`entryId`: RustBuffer.ByValue,`undo`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_kt_ffi_fn_method_ktnode_deleted_journals(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_kt_ffi_fn_method_ktnode_journal_entries(`ptr`: Long,`listId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_kt_ffi_fn_method_ktnode_journal_entry(`ptr`: Long,`listId`: RustBuffer.ByValue,`entryId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1170,6 +1176,8 @@ internal object UniffiLib {
     external fun uniffi_kt_ffi_fn_method_ktnode_journal_search(`ptr`: Long,`listId`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`tag`: RustBuffer.ByValue,`mood`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_kt_ffi_fn_method_ktnode_journal_tags(`ptr`: Long,`listId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_kt_ffi_fn_method_ktnode_merge_backup(`ptr`: Long,`backup`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`today`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_kt_ffi_fn_method_ktnode_set_entry(`ptr`: Long,`listId`: RustBuffer.ByValue,`entryId`: RustBuffer.ByValue,`day`: RustBuffer.ByValue,`today`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`mood`: Long,`tags`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1614,6 +1622,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_kt_ffi_checksum_method_ktnode_delete_entry() and 0xFFFF) != 34918) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_kt_ffi_checksum_method_ktnode_deleted_journals() and 0xFFFF) != 28827) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_kt_ffi_checksum_method_ktnode_journal_entries() and 0xFFFF) != 12211) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1642,6 +1653,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kt_ffi_checksum_method_ktnode_journal_tags() and 0xFFFF) != 60080) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_kt_ffi_checksum_method_ktnode_merge_backup() and 0xFFFF) != 45051) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_kt_ffi_checksum_method_ktnode_set_entry() and 0xFFFF) != 33789) {
@@ -3278,6 +3292,12 @@ public interface KtNodeInterface {
     fun `deleteEntry`(`listId`: kotlin.String, `entryId`: kotlin.String, `undo`: kotlin.Boolean)
     
     /**
+     * Deleted journals (cold UX review U-H3: "Recently deleted"), each with how many entries it has; put one back
+     * with `restore_list`.
+     */
+    fun `deletedJournals`(): List<DeletedJournalItem>
+    
+    /**
      * Every entry, newest first.
      */
     fun `journalEntries`(`listId`: kotlin.String): List<EntryItem>
@@ -3321,6 +3341,12 @@ public interface KtNodeInterface {
      * Every tag with how many entries have it, most used first.
      */
     fun `journalTags`(`listId`: kotlin.String): List<TagItem>
+    
+    /**
+     * Restore a backup file on a device already in use (cold UX review U-H1): its journals' entries are added to
+     * the journals here with the same names (new journals for the others). `skipped` = journals added.
+     */
+    fun `mergeBackup`(`backup`: kotlin.ByteArray, `password`: kotlin.String?, `today`: kotlin.String): ImportedItem
     
     /**
      * Write a new entry (`entry_id` None) or change one; only what changed is written. Returns its id.
@@ -4856,6 +4882,23 @@ open class KtNode: Disposable, AutoCloseable, KtNodeInterface
 
     
     /**
+     * Deleted journals (cold UX review U-H3: "Recently deleted"), each with how many entries it has; put one back
+     * with `restore_list`.
+     */override fun `deletedJournals`(): List<DeletedJournalItem> {
+            return FfiConverterSequenceTypeDeletedJournalItem.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_kt_ffi_fn_method_ktnode_deleted_journals(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Every entry, newest first.
      */
     @Throws(KtException::class)override fun `journalEntries`(`listId`: kotlin.String): List<EntryItem> {
@@ -5032,6 +5075,27 @@ open class KtNode: Disposable, AutoCloseable, KtNodeInterface
         it,
         
         FfiConverterString.lower(`listId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Restore a backup file on a device already in use (cold UX review U-H1): its journals' entries are added to
+     * the journals here with the same names (new journals for the others). `skipped` = journals added.
+     */
+    @Throws(KtException::class)override fun `mergeBackup`(`backup`: kotlin.ByteArray, `password`: kotlin.String?, `today`: kotlin.String): ImportedItem {
+            return FfiConverterTypeImportedItem.lift(
+    callWithHandle {
+    uniffiRustCallWithError(KtException) { _status ->
+    UniffiLib.uniffi_kt_ffi_fn_method_ktnode_merge_backup(
+        it,
+        
+        FfiConverterByteArray.lower(`backup`),
+        FfiConverterOptionalString.lower(`password`),
+        FfiConverterString.lower(`today`),_status)
 }
     }
     )
@@ -5269,6 +5333,44 @@ public object FfiConverterTypeDayMarkItem: FfiConverterRustBuffer<DayMarkItem> {
             FfiConverterString.write(value.`day`, buf)
             FfiConverterUInt.write(value.`count`, buf)
             FfiConverterLong.write(value.`mood`, buf)
+    }
+}
+
+
+
+data class DeletedJournalItem (
+    var `list`: ListItem
+    , 
+    var `entries`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDeletedJournalItem: FfiConverterRustBuffer<DeletedJournalItem> {
+    override fun read(buf: ByteBuffer): DeletedJournalItem {
+        return DeletedJournalItem(
+            FfiConverterTypeListItem.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DeletedJournalItem) = (
+            FfiConverterTypeListItem.allocationSize(value.`list`) +
+            FfiConverterUInt.allocationSize(value.`entries`)
+    )
+
+    override fun write(value: DeletedJournalItem, buf: ByteBuffer) {
+            FfiConverterTypeListItem.write(value.`list`, buf)
+            FfiConverterUInt.write(value.`entries`, buf)
     }
 }
 
@@ -7793,6 +7895,34 @@ public object FfiConverterSequenceTypeDayMarkItem: FfiConverterRustBuffer<List<D
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeDayMarkItem.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDeletedJournalItem: FfiConverterRustBuffer<List<DeletedJournalItem>> {
+    override fun read(buf: ByteBuffer): List<DeletedJournalItem> {
+        val len = buf.getInt()
+        return List<DeletedJournalItem>(len) {
+            FfiConverterTypeDeletedJournalItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DeletedJournalItem>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDeletedJournalItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DeletedJournalItem>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDeletedJournalItem.write(it, buf)
         }
     }
 }

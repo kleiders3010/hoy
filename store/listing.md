@@ -18,7 +18,7 @@ Hoy is a journal for a few lines a day. Open it, write about today, pick how it 
 • A calendar to see the month at a glance and write about any past day
 • One gentle reminder a day, only if you want it, and never on days you already wrote
 • Lock Hoy with your phone's own screen lock (fingerprint, face or PIN)
-• Export everything as Markdown files or one JSON file, whenever you like, and import it back
+• Export a journal as Markdown files or one JSON file whenever you like, and import the JSON back
 • Write on the phone and on the computer: link them once and both have the whole journal, even offline
 • Dark mode, English and Spanish
 • A Windows app too
@@ -41,7 +41,7 @@ Hoy es un diario para escribir unas líneas por día. Abrilo, escribí sobre hoy
 • Un calendario para ver el mes de un vistazo y escribir sobre cualquier día pasado
 • Un recordatorio suave por día, solo si lo querés, y nunca los días que ya escribiste
 • Bloqueá Hoy con el bloqueo de pantalla de tu celu (huella, cara o PIN)
-• Exportá todo como archivos Markdown o un archivo JSON cuando quieras, y volvé a importarlo
+• Exportá un diario como archivos Markdown o un archivo JSON cuando quieras, y volvé a importar el JSON
 • Escribí en el celu y en la compu: vinculalos una vez y los dos tienen el diario entero, incluso sin conexión
 • Modo oscuro, inglés y español
 • También para Windows

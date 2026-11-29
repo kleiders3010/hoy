@@ -44,48 +44,38 @@ val CORE_WORDS: Map<String?, String> = mapOf(
     "wrong backup password" to "Wrong backup password.",
     "password too short" to "The password is too short.", // built: the engine's message, matched in userError
     "no link code found for these words: check them, or it may have expired" to "No link code has these words. Check them; a code also stops working after a while.", // built: the engine's message, matched in userError
-    "This is a device link code, not an invite. Open ☰ › Link to my other device." to "This is a device link code, not an invite. Open ☰ › Link to my other device.",
-    "This is an invite to a home, not a device link. Open ☰ › Join a shared home." to "That is an invite from another app. In Hoy, open ☰ › Link to my other device and use the code your other device shows.",
+    "This is a device link code, not an invite. Open ☰ › Link to my other device." to "That is a link code: type it with Enter a link code, on the first screen or in the menu.", // built: the engine's message, matched in userError
+    "This is an invite to a home, not a device link. Open ☰ › Join a shared home." to "That is an invite from another app. In Hoy, tap Enter a link code and type the code your other device shows.", // built: the engine's message, matched in userError
     "This isn't a Hoy backup file." to "This isn't a Hoy backup file.",
 )
 
 /** Day and month names without the trailing dot some languages put on short forms ("vie." -> "vie"). */
 fun shortName(s: String): String = s.replace(".", "")
 
-/** The other device's account summary ("Ana's phone · 2 lists (Groceries, Chores)") is made in its language. */
-fun trSummary(s: String): String = if (!Lang.spanish) s else s
-    .replace("no lists yet", "todavía sin listas")
-    .replace(Regex("""\b1 list \("""), "1 lista (")
-    .replace(Regex("""\b(\d+) lists \("""), "$1 listas (")
-    .replace("a device", "un dispositivo")
+/** The other device's summary ("Pixel 7 · 2 journals (My journal, Dreams)") is made in its language; Hoy 1.0.0
+ * still says "lists" there, which is shown as journals too (U-H4). */
+fun trSummary(s: String): String {
+    val en = s.replace("no lists yet", "no journals yet").replace(Regex("""\b1 list \("""), "1 journal (").replace(Regex("""\b(\d+) lists \("""), "$1 journals (")
+    return if (!Lang.spanish) en else en
+        .replace("no journals yet", "todavía sin diarios")
+        .replace(Regex("""\b1 journal \("""), "1 diario (")
+        .replace(Regex("""\b(\d+) journals \("""), "$1 diarios (")
+        .replace("a device", "un dispositivo")
+}
 
 val ES: Map<String, String> = mapOf(
-    "1 entry could not be read (made by a different app) and counts nowhere" to "1 registro no se pudo leer (lo hizo otra app) y no cuenta en ningún lado",
     "Open Hoy to see it" to "Abrí Hoy para verlo",
     "Wrong backup password." to "La contraseña de la copia no es correcta.",
     "The password is too short." to "La contraseña es muy corta.",
     "No link code has these words. Check them; a code also stops working after a while." to "Ningún código de vínculo tiene esas palabras. Revisalas; un código también deja de funcionar después de un tiempo.",
-    "{who} joined {list}, let in by {by}'s invite" to "{who} se unió a {list}, con la invitación de {by}",
-    "{who} joined {list}" to "{who} se unió a {list}",
-    "A new device" to "Un dispositivo nuevo",
     "Save a backup file" to "Guardar un archivo de copia",
-    "Export for a spreadsheet (CSV)" to "Exportar para una planilla (CSV)",
     "Backup saved" to "Copia guardada",
     "Couldn't save the backup" to "No se pudo guardar la copia",
         "Tell me when someone adds an entry" to "Avisarme cuando alguien anota algo",
-    "Or" to "O",
-    "Link to my own other phone or computer" to "Vincular con mi otro teléfono o computadora",
     "Undo someone's changes…" to "Deshacer cambios de alguien…",
-    "Invite made. Waiting for someone to join." to "Invitación creada. Esperando que alguien se una.",
-    "Show invite" to "Ver invitación",
-    "Delete {name} for everyone?" to "¿Borrar {name} para todos?",
-    "It is shared: it goes from every device that joined it, with all its entries." to "Está compartido: se borra de todos los dispositivos que se unieron, con todos sus movimientos.",
-    "It goes from {people}'s devices too, with all its entries." to "También se borra de los dispositivos de {people}, con todos sus movimientos.",
-    "Delete for everyone" to "Borrar para todos",
     "Someone" to "Alguien",
     "OK" to "OK",
     "This isn't a Hoy backup file." to "No es un archivo de copia de Hoy.",
-    "Deleted {name} for everyone in it" to "Borraste {name} para todos los que lo usan",
     "Light or dark" to "Claro u oscuro",
     "Same as the system" to "Igual que el sistema",
     "Light" to "Claro",
@@ -93,20 +83,6 @@ val ES: Map<String, String> = mapOf(
     "Advanced" to "Avanzado",
     "Lets this device pass along encrypted updates for other Hoy users. It can't read them. Uses some data and battery." to "Deja que este dispositivo pase actualizaciones cifradas de otras personas que usan Hoy. No las puede leer. Usa algo de datos y batería.",
     "When on, other Hoy users whose devices can't reach each other directly can connect through this computer. Everything stays encrypted." to "Si está activado, otras personas que usan Hoy y cuyos dispositivos no se alcanzan directamente pueden conectarse a través de esta computadora. Todo sigue cifrado.",
-    "Not sent yet: your newest changes are only on this device." to "Sin enviar: tus últimos cambios solo están en este dispositivo.",
-    "the others last synced {when}" to "los demás sincronizaron por última vez {when}",
-    "the others haven't synced yet" to "los demás todavía no sincronizaron",
-    "Sent" to "Enviado",
-    "Link another device" to "Vincular otro dispositivo",
-    "On your other device, open ☰ › Link to my other device, then enter this code or scan it." to "En tu otro dispositivo abrí ☰ › Vincular con mi otro dispositivo y escribí este código o escanealo.",
-    "Your devices ({n}) · Link another device" to "Tus dispositivos ({n}) · Vincular otro",
-    "Link to my other device" to "Vincular con mi otro dispositivo",
-    "This is a device link code, not an invite. Open ☰ › Link to my other device." to "Esto es un código para vincular un dispositivo, no una invitación. Abrí ☰ › Vincular con mi otro dispositivo.",
-    "Undo recent changes" to "Deshacer cambios recientes",
-    "Last hour" to "Última hora",
-    "Last day" to "Último día",
-    "Last 3 days" to "Últimos 3 días",
-    "Last 30 days" to "Últimos 30 días",
     "Free and open source. No ads, no account." to "Gratis y de código abierto. Sin anuncios, sin cuenta.",
     "Source code" to "Código fuente",
     "Privacy" to "Privacidad",
@@ -129,9 +105,7 @@ val ES: Map<String, String> = mapOf(
     // lists and tasks
     "Menu" to "Menú",
     "More" to "Más",
-    "Add" to "Agregar",
     "Done" to "Listo",
-    "Delete" to "Borrar",
     "Undo" to "Deshacer",
     "Close" to "Cerrar",
     "Cancel" to "Cancelar",
@@ -141,15 +115,10 @@ val ES: Map<String, String> = mapOf(
     "Next" to "Siguiente",
     "Remove" to "Quitar",
     "Deleted {name}" to "Se borró {name}",
-    "Couldn't share" to "No se pudo compartir",
     "Couldn't save" to "No se pudo guardar",
     "Rename" to "Cambiar nombre",
     "Color and icon" to "Color e ícono",
-    "Shared with " to "Compartido con ",
-    "Invite" to "Invitar",
-    "Invite someone" to "Invitar a alguien",
     "Share" to "Compartir",
-    "Share…" to "Compartir…",
     "Today" to "Hoy",
     "Yesterday" to "Ayer",
 
@@ -205,26 +174,15 @@ val ES: Map<String, String> = mapOf(
         "Estado de la sincronización, relays, tamaños guardados, versión de la app y sistema. Nunca tu presupuesto, movimientos ni nombres.",
 
     // sharing, joining, linking devices
-    "Join a shared list" to "Unirme a una lista compartida",
-    "Join" to "Unirme",
-    "Enter the code" to "Escribí el código",
-    "Paste" to "Pegar",
-    "or scan a QR code" to "o escaneá un código QR",
-    "This can take a minute, keep the app open" to "Puede tardar un minuto, dejá la app abierta",
     "Not found yet. You can close this: the app keeps looking and tells you when you're in." to
         "Todavía no apareció. Podés cerrar esto: la app sigue buscando y te avisa cuando entres.",
-    "You're in: {group}" to "Entraste: {group}",
     "Asked to join {group} (from {who}). You're let in as soon as they're online." to
         "Pediste entrar a {group} (de {who}). Entrás apenas esa persona esté conectada.",
-    "That code didn't work. Check it with the person who sent it." to "Ese código no funcionó. Revisalo con quien te lo mandó.",
     "On your other device, open ☰ › Link this device, then enter this code or scan it." to
         "En tu otro dispositivo abrí ☰ › Vincular este dispositivo y escribí este código o escanealo.",
-    "Invite to {name}" to "Invitar a {name}",
     "Anyone with this link or code can open this budget and join, until it expires. Share it only with the people you invite." to
         "Cualquiera con este enlace o código puede abrir este presupuesto y unirse, hasta que venza. Compartilo solo con quienes invitás.",
-    "Your name" to "Tu nombre",
     "Linking: this device joins your other one as soon as it's online" to "Vinculando: este dispositivo se une al otro apenas esté conectado",
-    "Restore from a backup" to "Restaurar desde una copia",
     "Update" to "Actualizar",
     "A newer version is available to use certain features" to "Hay una versión nueva para usar algunas funciones",
     "Version {v} is available" to "Ya está la versión {v}",
@@ -234,7 +192,6 @@ val ES: Map<String, String> = mapOf(
     "Keep it" to "Dejarlo",
     "Link copied" to "Enlace copiado",
     "Copy link" to "Copiar enlace",
-    "Or send them this code" to "O mandales este código",
     "Code copied" to "Código copiado",
     "Copy code" to "Copiar código",
     "Hide QR code" to "Ocultar código QR",
@@ -256,28 +213,14 @@ val ES: Map<String, String> = mapOf(
     "no link code found for these words: check them, or it may have expired" to "No hay un código de vínculo con esas palabras: revisalas, o puede haber vencido", // built: the engine's message, matched in userError
 
     // undo someone's changes
-    "Undo someone's changes" to "Deshacer los cambios de alguien",
-    "Whose changes?" to "¿Cambios de quién?",
-    "Made in…" to "Hechos en…",
-    "day" to "el último día",
     "Nothing to undo" to "No hay nada para deshacer",
-    "Put back {n} change" to "Se deshizo {n} cambio",
-    "Put back {n} changes" to "Se deshicieron {n} cambios",
-    "Couldn't undo" to "No se pudo deshacer",
 
     // phone and computer
     "Changes by others" to "Cambios de otros",
     "Joining" to "Uniéndote",
-    "You're in {group}" to "Entraste en {group}",
-    "Couldn't find that invite" to "No se encontró esa invitación",
-    "Check the code with the person who sent it, or ask for a new one." to "Revisá el código con quien te lo mandó, o pedí uno nuevo.",
     "joined" to "se unió",
     " and " to " y ",
     "Couldn't read that image" to "No se pudo leer esa imagen",
-    "Imported {name}" to "Se importó {name}",
-    "Restore failed" to "No se pudo restaurar",
-    "Share invite" to "Compartir invitación",
-    "Export {name}" to "Exportar {name}",
     "Updates only while the app is open" to "Solo se actualiza con la app abierta",
     "This phone is stopping Tasks from syncing in the background, so shared lists only update while the app is open. To fix it, allow background activity for Tasks in its battery settings." to
         "Este teléfono no deja que Tasks se sincronice en segundo plano, así que las listas compartidas solo se actualizan con la app abierta. Para arreglarlo, permití la actividad en segundo plano de Tasks en sus ajustes de batería.",
@@ -291,10 +234,6 @@ val ES: Map<String, String> = mapOf(
     "Add an image" to "Agregar una imagen",
     "Restore from a backup file" to "Restaurar desde un archivo de copia",
     // budgets (Cada)
-    "Edit" to "Editar",
-    "{n} entries could not be read (made by a different app) and count nowhere" to "{n} registros no se pudieron leer (los hizo otra app) y no cuentan en ningún lado",
-    "Later" to "Después",
-    "Start" to "Empezar",
     "Open Hoy" to "Abrir Hoy",
     // theme names come from the core (appearance.rs) and are shown with tr(t.name)
     "Default" to "Predeterminado", // built: theme name from the core
@@ -303,11 +242,7 @@ val ES: Map<String, String> = mapOf(
     "Sunset" to "Atardecer", // built: theme name from the core
     "Paper" to "Papel", // built: theme name from the core
     // ---- Hoy ----
-    "Its journals are on this phone now." to "Sus diarios ya están en este teléfono.",
-    "Your previous device can still see {n} shared home. Lost or stolen?" to "Tu dispositivo anterior todavía puede ver {n} casa compartida. ¿Se perdió o te lo robaron?",
-    "Your previous device can still see {n} shared homes. Lost or stolen?" to "Tu dispositivo anterior todavía puede ver {n} casas compartidas. ¿Se perdió o te lo robaron?",
     "Sync state, relays, storage sizes, app version and system. Never your journal, entries or names." to "Estado de sincronización, relays, tamaños, versión de la app y sistema. Nunca tu diario, tus entradas ni nombres.",
-    "Your name (so the others know who did what)" to "Tu nombre (para que los demás sepan quién hizo qué)",
     "Turn on" to "Activar",
     "No thanks" to "No, gracias",
     "At" to "A las",
@@ -320,7 +255,6 @@ val ES: Map<String, String> = mapOf(
     "Linking gives that device everything: all the journals on this device and every entry in them. Only go on if you made this code yourself on your other device." to "Vincular le da todo a ese dispositivo: todos los diarios de este dispositivo y cada entrada que tienen. Seguí solo si hiciste este código vos en tu otro dispositivo.",
     ". The journal on this device is added to them." to ". El diario de este dispositivo se suma a los suyos.",
     ". The {n} journals on this device are added to them." to ". Los {n} diarios de este dispositivo se suman a los suyos.",
-    "That is an invite from another app. In Hoy, open ☰ › Link to my other device and use the code your other device shows." to "Esa es una invitación de otra app. En Hoy, abrí ☰ › Vincular con mi otro dispositivo y usá el código que muestra tu otro dispositivo.",
     "Awful" to "Pésimo",
     "Bad" to "Mal",
     "Okay" to "Más o menos",
@@ -348,7 +282,6 @@ val ES: Map<String, String> = mapOf(
     "How was today?" to "¿Cómo estuvo hoy?",
     "Tap to write. It saves as you type." to "Tocá para escribir. Se guarda mientras escribís.",
     "On this day" to "Un día como hoy",
-    "Your entries show here, newest first. They stay on your own devices: link your phone and computer in ☰ and each one has the whole journal." to "Tus entradas aparecen acá, las más nuevas primero. Quedan en tus propios dispositivos: vinculá el celu y la compu en ☰ y cada uno tiene el diario entero.",
     "Previous month" to "Mes anterior",
     "Next month" to "Mes siguiente",
     "No entries this month" to "No hay entradas este mes",
@@ -375,9 +308,7 @@ val ES: Map<String, String> = mapOf(
     "No account and no cloud: your devices sync with each other, encrypted end to end." to "Sin cuenta y sin nube: tus dispositivos se sincronizan entre ellos, con cifrado de extremo a extremo.",
     "Start writing" to "Empezar a escribir",
     "Already writing in Hoy on another device?" to "¿Ya escribís en Hoy en otro dispositivo?",
-    "Link to my other phone or computer" to "Vincular con mi otro celu o compu",
     "A minute for today? Write a few lines in Hoy." to "¿Un minuto para hoy? Escribí unas líneas en Hoy.",
-    "Hoy can remind you each day to write a few lines." to "Hoy te puede recordar cada día que escribas unas líneas.",
     "Notifications are off for Hoy, so this won't ring." to "Las notificaciones de Hoy están apagadas, así que esto no va a sonar.",
     "A daily reminder to write" to "Un recordatorio diario para escribir",
     "Skipped on days you already wrote. It never shows what you wrote." to "No suena los días que ya escribiste. Nunca muestra lo que escribiste.",
@@ -388,10 +319,84 @@ val ES: Map<String, String> = mapOf(
     "Unlock Hoy" to "Desbloquear Hoy",
     "Hoy is locked" to "Hoy está bloqueado",
     "Unlock" to "Desbloquear",
-    "Exported" to "Exportado",
     "Export" to "Exportar",
     "Couldn't save the file" to "No se pudo guardar el archivo",
     "Couldn't read that file" to "No se pudo leer ese archivo",
     "Share link" to "Compartir el link",
     "This phone is stopping Hoy from syncing in the background, so your other devices only get new entries while the app is open. To fix it, allow background activity for Hoy in its battery settings." to "Este teléfono no deja que Hoy sincronice en segundo plano, así que tus otros dispositivos solo reciben las entradas nuevas con la app abierta. Para arreglarlo, permití la actividad en segundo plano de Hoy en los ajustes de batería.",
+    // cold UX review 2026-11-29 (U-H1..U-H22)
+    "Nothing new in that backup: its entries are already here" to "Nada nuevo en esa copia: sus entradas ya están acá",
+    "Added 1 entry from the backup" to "Se agregó 1 entrada de la copia",
+    "Added {n} entries from the backup" to "Se agregaron {n} entradas de la copia",
+    "Added {n} entries from the backup ({j} new journals)" to "Se agregaron {n} entradas de la copia ({j} diarios nuevos)",
+    "That is a journal export, not a backup. Open the journal's ⋮ menu › Import a Hoy JSON file." to "Eso es una exportación de un diario, no una copia de seguridad. Abrí el menú ⋮ del diario › Importar un archivo JSON de Hoy.",
+    "That is a Markdown export (a zip), not a backup. Pick a .ktbackup file." to "Eso es una exportación en Markdown (un zip), no una copia de seguridad. Elegí un archivo .ktbackup.",
+    "Restore failed: that file isn't a Hoy backup." to "No se pudo restaurar: ese archivo no es una copia de seguridad de Hoy.",
+    "Deleted {name} and its 1 entry, on all your devices" to "Se borró {name} y su entrada, en todos tus dispositivos",
+    "Deleted {name} and its {n} entries, on all your devices" to "Se borró {name} y sus {n} entradas, en todos tus dispositivos",
+    "Deleted {name} and its 1 entry" to "Se borró {name} y su entrada",
+    "Deleted {name} and its {n} entries" to "Se borró {name} y sus {n} entradas",
+    "Show a link code" to "Mostrar un código para vincular",
+    "On your other device, open Hoy and tap Enter a link code (on its first screen or in its menu), then type this code or scan it." to "En tu otro dispositivo abrí Hoy y tocá Escribir un código para vincular (en su primera pantalla o en su menú), y escribí este código o escanealo.",
+    "Enter a link code" to "Escribir un código para vincular",
+    "Your devices ({n})" to "Tus dispositivos ({n})",
+    "Deleted journals" to "Diarios borrados",
+    "Nothing here." to "No hay nada acá.",
+    "Put back" to "Recuperar",
+    "Your devices" to "Tus dispositivos",
+    "These devices have your journals and get every new entry." to "Estos dispositivos tienen tus diarios y reciben cada entrada nueva.",
+    "{name} (this device)" to "{name} (este dispositivo)",
+    "This device" to "Este dispositivo",
+    "Another device" to "Otro dispositivo",
+    "This device's name" to "Nombre de este dispositivo",
+    "that device" to "ese dispositivo",
+    "Remove {name}?" to "¿Quitar {name}?",
+    "It stops getting new entries. What it already has stays on it until it is reset or Hoy is uninstalled there." to "Deja de recibir entradas nuevas. Lo que ya tiene queda ahí hasta que se restablezca o se desinstale Hoy en ese dispositivo.",
+    "Removed {name}" to "Se quitó {name}",
+    "Couldn't remove it. Try again." to "No se pudo quitar. Probá de nuevo.",
+    "Your old device still has your journals. Lost or stolen?" to "Tu dispositivo anterior todavía tiene tus diarios. ¿Se perdió o te lo robaron?",
+    "Or type this code there" to "O escribí este código ahí",
+    "Picked. Tap again to clear" to "Elegida. Tocá de nuevo para sacarla",
+    "Not picked" to "Sin elegir",
+    "Your entries show here, newest first. They stay on your own devices: link your phone and computer with Show a link code, in the menu, and each one has the whole journal." to "Tus entradas aparecen acá, de la más nueva a la más vieja. Quedan en tus propios dispositivos: vinculá tu celu y tu compu con Mostrar un código para vincular, en el menú, y cada uno tiene el diario entero.",
+    "no entry" to "sin entrada",
+    "Passcode" to "Código",
+    "That isn't the passcode." to "Ese no es el código.",
+    "Open" to "Abrir",
+    "Forgot it?" to "¿Te lo olvidaste?",
+    "Quit Hoy from its tray icon, delete the file {file} in {dir}, and open Hoy again. Your journals stay." to "Cerrá Hoy desde su ícono en la bandeja, borrá el archivo {file} en {dir} y abrí Hoy de nuevo. Tus diarios quedan.",
+    "Hoy can remind you each day at {time} to write a few lines." to "Hoy te puede recordar cada día a las {time} que escribas unas líneas.",
+    "Change time" to "Cambiar la hora",
+    "Lock is off" to "El bloqueo está apagado",
+    "Turn the lock off" to "Apagar el bloqueo",
+    "Use at least {n} characters." to "Usá al menos {n} caracteres.",
+    "The two don't match." to "Los dos no coinciden.",
+    "Lock is on" to "El bloqueo está prendido",
+    "Set passcode" to "Poner el código",
+    "Hoy asks for your passcode when it opens and after it has been in the tray for a minute." to "Hoy pide tu código al abrirse y después de estar un minuto en la bandeja.",
+    "Hoy will ask for this passcode when it opens and after it has been in the tray for a minute." to "Hoy va a pedir este código al abrirse y después de estar un minuto en la bandeja.",
+    "Passcode again" to "El código otra vez",
+    "It keeps other people at this computer out of Hoy. It doesn't encrypt Hoy's files." to "Evita que otras personas de esta compu entren a Hoy. No cifra los archivos de Hoy.",
+    "Linked" to "Vinculado",
+    "Your journals are on this phone now." to "Tus diarios ya están en este celu.",
+    "Couldn't link" to "No se pudo vincular",
+    "That link code wasn't found. Show a new one on your other device." to "No se encontró ese código para vincular. Mostrá uno nuevo en tu otro dispositivo.",
+    "Saved “{name}” where you picked" to "Se guardó “{name}” donde elegiste",
+    "Hoy keeps syncing from the tray and starts with the computer. Quit it from the tray icon; change this in Settings." to "Hoy sigue sincronizando desde la bandeja y arranca con la compu. Cerralo desde el ícono de la bandeja; podés cambiarlo en Ajustes.",
+    "Saved “{name}” in {dir}" to "Se guardó “{name}” en {dir}",
+    "That is a link code: type it with Enter a link code, on the first screen or in the menu." to "Eso es un código para vincular: escribilo con Escribir un código para vincular, en la primera pantalla o en el menú.",
+    "That is an invite from another app. In Hoy, tap Enter a link code and type the code your other device shows." to "Esa es una invitación de otra app. En Hoy, tocá Escribir un código para vincular y escribí el código que muestra tu otro dispositivo.",
+    "Book" to "Libro",
+    "Pen" to "Lápiz",
+    "Sun" to "Sol",
+    "Moon" to "Luna",
+    "Heart" to "Corazón",
+    "Star" to "Estrella",
+    "Leaf" to "Hoja",
+    "Cloud" to "Nube",
+    "Travel" to "Viajes",
+    "Music" to "Música",
+    "Idea" to "Idea",
+    "Home" to "Casa",
+    "Work" to "Trabajo",
 )

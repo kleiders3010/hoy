@@ -1,6 +1,7 @@
 package com.jurisgames.hoy.desktop
 
 import com.jurisgames.hoy.ui.tr
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,14 +56,16 @@ fun restoreNode(old: KtNode, backup: ByteArray, password: String? = null): Resul
 
 private fun isWindows() = System.getProperty("os.name").lowercase().contains("win")
 
-/** The tray icon: a plain check-mark disc (drawn, no image files). */
+/** The tray and window icon: Hoy's sun over the horizon on its indigo disc (drawn, no image files; U-H18). */
 private object TrayIcon : Painter() {
     override val intrinsicSize = Size(64f, 64f)
     override fun DrawScope.onDraw() {
-        drawCircle(Color(0xFF3F6FD8))
         val w = size.width
-        drawLine(Color.White, Offset(w * 0.28f, w * 0.52f), Offset(w * 0.44f, w * 0.68f), strokeWidth = w * 0.1f)
-        drawLine(Color.White, Offset(w * 0.44f, w * 0.68f), Offset(w * 0.74f, w * 0.34f), strokeWidth = w * 0.1f)
+        drawCircle(Color(0xFF4F5BA6))
+        // the sun: a half disc sitting on the horizon
+        drawArc(Color(0xFFFFC857), 180f, 180f, true, topLeft = Offset(w * 0.27f, w * 0.30f), size = Size(w * 0.46f, w * 0.46f))
+        drawLine(Color.White, Offset(w * 0.18f, w * 0.55f), Offset(w * 0.82f, w * 0.55f), strokeWidth = w * 0.06f)
+        drawLine(Color.White, Offset(w * 0.30f, w * 0.68f), Offset(w * 0.70f, w * 0.68f), strokeWidth = w * 0.05f)
     }
 }
 
@@ -88,28 +91,31 @@ fun main(args: Array<String>) {
     application {
         var node by remember { mutableStateOf(first) }
         fun restoreInto(bytes: ByteArray, password: String?) {
+            // U-H1: a computer already in use keeps its journals and gets the backup's entries added
+            if (!node.isPristine()) {
+                com.jurisgames.hoy.ui.Notice.text = runCatching { node.mergeBackup(bytes, password, java.time.LocalDate.now().toString()) }
+                    .fold({ com.jurisgames.hoy.ui.mergedText(it) }, { com.jurisgames.hoy.ui.restoreError(it, bytes) })
+                return
+            }
             node = restoreNode(node, bytes, password).getOrElse { e ->
-                System.err.println("restore failed: ${e.message}") // prototype: no error UI yet
+                // U-H12: a failed restore says why, on screen
+                com.jurisgames.hoy.ui.Notice.text = com.jurisgames.hoy.ui.restoreError(e, bytes)
                 openNode()
             }
             node.startLive()
         }
         var visible by remember { mutableStateOf(!background) }
         val trayState = androidx.compose.ui.window.rememberTrayState()
-        // Reminders (§12): the tray app shows them when they're due.
-        androidx.compose.runtime.LaunchedEffect(Unit) {
-            val shown = mutableSetOf<String>()
-            while (true) {
-                val now = System.currentTimeMillis()
-                for (r in node.upcomingReminders()) {
-                    val key = r.listId + "|" + r.taskId + "|" + r.atMs
-                    if (r.atMs.toLong() <= now && shown.add(key)) {
-                        trayState.sendNotification(androidx.compose.ui.window.Notification(r.title, r.listName, androidx.compose.ui.window.Notification.Type.Info))
-                    }
-                }
-                kotlinx.coroutines.delay(30_000)
-            }
+        // U-H9: Lock Hoy with a passcode; locked at start and after a minute in the tray
+        com.jurisgames.hoy.ui.PhoneHooks.passcodeLock = true
+        var locked by remember { mutableStateOf(com.jurisgames.hoy.ui.Passcode.isSet(node.dataDir())) }
+        var hiddenAt by remember { mutableStateOf(0L) }
+        fun show() {
+            if (!visible && hiddenAt > 0 && System.currentTimeMillis() - hiddenAt >= 60_000 && com.jurisgames.hoy.ui.Passcode.isSet(node.dataDir())) locked = true
+            visible = true
         }
+        // U-H9: the first close says where Hoy went and that it starts with the computer (a file marks it said)
+        val closedOnce = File(node.dataDir(), "ui-closed-once")
         var update by remember { mutableStateOf<com.jurisgames.hoy.core.UpdateItem?>(null) }
         androidx.compose.runtime.LaunchedEffect(Unit) {
             val channel = if (System.getProperty("os.name").lowercase().contains("win")) "windows" else "linux"
@@ -132,9 +138,9 @@ fun main(args: Array<String>) {
             state = trayState,
             icon = TrayIcon,
             tooltip = "Hoy",
-            onAction = { visible = true },
+            onAction = { show() },
             menu = {
-                Item(tr("Open Hoy"), onClick = { visible = true })
+                Item(tr("Open Hoy"), onClick = { show() })
                 Item(tr("Sync now"), onClick = { Thread { node.syncNow() }.start() })
                 Separator()
                 Item(tr("Quit"), onClick = { quit() })
@@ -142,8 +148,23 @@ fun main(args: Array<String>) {
         )
         // Closing the window: stay in the tray and keep syncing, unless background sync is off.
         Window(onCloseRequest = {
-            if (node.settings().syncInBackground) visible = false else quit()
-        }, visible = visible, title = "Hoy") {
+            if (node.settings().syncInBackground) {
+                visible = false
+                hiddenAt = System.currentTimeMillis()
+                if (!closedOnce.exists()) {
+                    runCatching { closedOnce.writeText("1") }
+                    trayState.sendNotification(androidx.compose.ui.window.Notification("Hoy",
+                        tr("Hoy keeps syncing from the tray and starts with the computer. Quit it from the tray icon; change this in Settings."),
+                        androidx.compose.ui.window.Notification.Type.Info))
+                }
+            } else quit()
+        }, visible = visible, title = "Hoy", icon = TrayIcon) {
+            if (locked) {
+                com.jurisgames.hoy.ui.AppTheme(node, 0, null) { androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    com.jurisgames.hoy.ui.PasscodeScreen(node.dataDir()) { locked = false }
+                } }
+                return@Window
+            }
             val required = remember(node) {
                 val channel = if (System.getProperty("os.name").lowercase().contains("win")) "windows" else "linux"
                 runCatching { node.requiredUpdate(VERSION_CODE, channel) }.getOrNull()
@@ -174,7 +195,7 @@ fun main(args: Array<String>) {
                 // and says how it went (S4-4: a failed save said nothing)
                 dialog.file?.let { File(dialog.directory, it) }?.let { f ->
                     val ok = runCatching { node.writeBackup(f.path) }.isSuccess
-                    com.jurisgames.hoy.ui.Notice.text = if (ok) tr("Backup saved") else tr("Couldn't save the backup")
+                    com.jurisgames.hoy.ui.Notice.text = if (ok) tr("Saved “{name}” in {dir}", "name" to f.name, "dir" to (f.parent ?: "")) else tr("Couldn't save the backup")
                 }
             }, onRestoreWith = { bytes, pw -> restoreInto(bytes, pw) }, onExport = { name, _, bytes ->
                 // Markdown files in a zip, or the one JSON file: where the person picks, and says how it went.
@@ -182,7 +203,7 @@ fun main(args: Array<String>) {
                 dialog.file?.let { File(dialog.directory, it) }?.let { f ->
                     val ok = runCatching { f.writeBytes(bytes) }.isSuccess
                     if (!ok) runCatching { f.delete() }
-                    com.jurisgames.hoy.ui.Notice.text = if (ok) tr("Exported") else tr("Couldn't save the file")
+                    com.jurisgames.hoy.ui.Notice.text = if (ok) tr("Saved “{name}” in {dir}", "name" to f.name, "dir" to (f.parent ?: "")) else tr("Couldn't save the file")
                 }
             }, onImport = { done ->
                 val dialog = FileDialog(null as Frame?, tr("Import a Hoy JSON file"), FileDialog.LOAD).apply {

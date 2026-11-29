@@ -65,8 +65,9 @@ object ChangeNotifier {
             .setContentTitle(title).setContentText(text)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden(ctx, JOINS))
             .setContentIntent(open).setAutoCancel(true).build())
-        for (g in groups) post(("joined:" + g).hashCode(), tr("You're in {group}", "group" to g), tr("Its journals are on this phone now."))
-        if (gaveUp > 0) post("gave-up".hashCode(), tr("Couldn't find that invite"), tr("Check the code with the person who sent it, or ask for a new one."))
+        // U-H5: never the engine's group name nor invite words: in Hoy a join is one's own device link
+        for (g in groups) post(("joined:" + g).hashCode(), tr("Linked"), tr("Your journals are on this phone now."))
+        if (gaveUp > 0) post("gave-up".hashCode(), tr("Couldn't link"), tr("That link code wasn't found. Show a new one on your other device."))
     }
 
     private const val JOINS = "joins"

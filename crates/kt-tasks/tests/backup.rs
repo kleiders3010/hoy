@@ -180,3 +180,33 @@ fn a_tasklist_file_round_trips() {
     assert!(b.import_list_file(None, b"KTL1 not really").is_err());
     assert!(b.import_list_file(None, &a.backup(30).unwrap()).is_err(), "a backup isn't a list file");
 }
+
+/// pinned: Hoy cold UX review U-H1, a backup opened on a device already in use adds its journals' entries (same
+/// name = same journal, else a new journal) and keeps what was written here; the same file twice adds nothing.
+#[test]
+fn a_backup_merges_into_a_device_in_use() {
+    use tk::entries as e;
+    let (ra, rb) = (root("ma"), root("mb"));
+    let a = App::open(&ra.join("identity"), &ra.join("data"), sandbox()).unwrap();
+    let b = App::open(&rb.join("identity"), &rb.join("data"), sandbox()).unwrap();
+    let mine = a.create_list(None, "My journal").unwrap();
+    a.edit(&mine, |d| e::set_entry(d, None, "2026-11-01", "2026-11-29", "Old", "From the old phone", 3, &[], 1)).unwrap();
+    let dreams = a.create_list(None, "Dreams").unwrap();
+    a.edit(&dreams, |d| e::set_entry(d, None, "2026-11-02", "2026-11-29", "", "Flying", 0, &[], 2)).unwrap();
+    let file = a.backup(30).unwrap();
+    let bk = kt_engine::replica::backup::open_with(&file, None).unwrap();
+
+    // the new phone was used first: it has its own "my journal" with today's entry
+    let here = b.create_list(None, "my journal").unwrap();
+    b.edit(&here, |d| e::set_entry(d, None, "2026-11-29", "2026-11-29", "", "New phone", 0, &[], 3)).unwrap();
+    assert_eq!(b.merge_backup(&bk, "2026-11-29", 9).unwrap(), (1, 2, 0));
+    let texts = |name: &str| {
+        let l = b.find_list(name).unwrap();
+        let mut v: Vec<String> = b.read(&l, e::entries).unwrap().into_iter().map(|x| x.text).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(texts("my journal"), vec!["From the old phone", "New phone"]);
+    assert_eq!(texts("Dreams"), vec!["Flying"]);
+    assert_eq!(b.merge_backup(&bk, "2026-11-29", 10).unwrap(), (0, 0, 2), "the same file twice adds nothing");
+}

@@ -122,12 +122,17 @@ fn groups_of(r: &Replica, personal: GroupId) -> Vec<GroupInfo> {
 }
 
 fn lists_of(r: &Replica, personal: GroupId) -> Vec<ListInfo> {
+    lists_marked(r, personal, true)
+}
+
+/// The lists of every group whose index mark is `listed` (false: deleted lists, which keep their document).
+fn lists_marked(r: &Replica, personal: GroupId, listed_mark: bool) -> Vec<ListInfo> {
     let mut out = Vec::new();
     for gi in groups_of(r, personal) {
         let Some(gd) = group_doc(r, &gi.group) else { continue };
         let Some(gdoc) = r.doc(&gi.group, &gd) else { continue };
         let listed: Vec<DocId> = match gdoc.get_map("lists").get_deep_value() {
-            LoroValue::Map(m) => m.iter().filter(|(_, v)| matches!(v, LoroValue::Bool(true))).filter_map(|(k, _)| DocId::from_hex(k)).collect(),
+            LoroValue::Map(m) => m.iter().filter(|(_, v)| matches!(v, LoroValue::Bool(b) if *b == listed_mark)).filter_map(|(k, _)| DocId::from_hex(k)).collect(),
             _ => Vec::new(),
         };
         for d in listed {
@@ -258,6 +263,11 @@ impl App {
     /// All lists on this device, across all groups.
     pub fn lists(&self) -> Vec<ListInfo> {
         lists_of(&self.lock(), self.meta().personal)
+    }
+
+    /// Hoy (cold UX review U-H3): deleted lists, whose documents stay so they can be put back.
+    pub fn deleted_lists(&self) -> Vec<ListInfo> {
+        lists_marked(&self.lock(), self.meta().personal, false)
     }
 
     /// Find a list by exact name or by a prefix of its document ID.
@@ -464,6 +474,45 @@ impl App {
         let blobs = self.blobs_for(std::slice::from_ref(list), kt_engine::limits::ABSURD_SIZE);
         let body = wire::encode(*b"LF", 2, &(list.name.clone(), snap, blobs)).map_err(eng)?;
         Ok(kt_engine::replica::backup::seal_file(b"KTL1", b"kt/tasklist/v1", &body))
+    }
+
+    /// Hoy (cold UX review U-H1): a backup opened on a device that is already in use. The device keeps its own
+    /// identity and journals; every journal in the backup is added to the one here with the same name (or becomes a
+    /// new journal), entry by entry, so restoring the same file twice adds nothing. Every document in the file is
+    /// checked in the import sandbox first (it is a file from outside). Returns (journals added, entries added,
+    /// entries already here).
+    pub fn merge_backup(&self, b: &kt_engine::replica::backup::Backup, today: &str, now_ms: u64) -> Result<(usize, usize, usize)> {
+        let mut found: Vec<(String, Vec<crate::entries::Entry>)> = Vec::new();
+        {
+            let r = self.lock();
+            for g in &b.groups {
+                for (_, _, snap) in &g.docs {
+                    let Ok(doc) = r.load_untrusted_snapshot(snap) else { continue };
+                    if doc_kind(&doc).as_deref() != Some("list") {
+                        continue;
+                    }
+                    found.push((crate::list_name(&doc), crate::entries::entries(&doc)));
+                }
+            }
+        }
+        let (mut journals, mut added, mut same) = (0, 0, 0);
+        for (name, entries) in found {
+            let name = if name.trim().is_empty() { "Journal".to_string() } else { name };
+            let here = self.lists().into_iter().find(|l| l.name.trim().eq_ignore_ascii_case(name.trim()));
+            let list = match here {
+                Some(l) => l,
+                None if entries.is_empty() => continue,
+                None => {
+                    journals += 1;
+                    self.create_list(None, &name)?
+                }
+            };
+            let json = crate::entries::export_json(&entries);
+            let r = self.edit(&list, |d| crate::entries::import_json(d, &json, today, now_ms))?;
+            added += r.added;
+            same += r.same;
+        }
+        Ok((journals, added, same))
     }
 
     /// Import a `.tasklist` file as a new list in `group` (or the personal group). The
