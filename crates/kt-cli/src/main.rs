@@ -34,6 +34,7 @@ fn usage() -> &'static str {
   groups                       show groups
   new-list NAME [--group G]    create a list (default: your personal group = solo list)
   lists                        show lists by group
+  journal [--since YYYY-MM-DD] every journal entry as JSON, oldest first (read only)
   move-list LIST GROUP         move a list into another group
   add LIST TITLE [--under TASK]  add a task (TASK = id prefix)
   tasks LIST                   show tasks
@@ -73,6 +74,21 @@ fn open(home: &Path) -> Result<App> {
     let worker = std::env::current_exe().context("locating own executable for the import sandbox")?;
     let sandbox = SandboxConfig { worker, timeout: Duration::from_secs(20) };
     App::open(&home.join("identity"), &home.join("data"), sandbox).map_err(|e| anyhow!("{e}"))
+}
+
+/// Read only: every journal's entries from `since` (a day, "" = all) as one JSON array, oldest first. Rastro's coach
+/// reads it.
+fn journal_json(app: &App, since: &str) -> Result<String> {
+    let mut out = Vec::new();
+    for l in app.lists() {
+        let mut v = app.read(&l, kt_tasks::entries::entries).map_err(|e| anyhow!("{e}"))?;
+        v.retain(|e| e.day.as_str() >= since);
+        v.reverse();
+        for e in v {
+            out.push(serde_json::json!({"journal": l.name, "day": e.day, "title": e.title, "text": e.text, "mood": e.mood, "tags": e.all_tags, "edited": e.edited}));
+        }
+    }
+    Ok(serde_json::Value::Array(out).to_string())
 }
 
 fn device_key(p: &DevicePublic) -> String {
@@ -390,6 +406,7 @@ fn run() -> Result<()> {
     let rounds: usize = take_flag(&mut args, "--rounds").and_then(|x| x.parse().ok()).unwrap_or(1);
     let every: u64 = take_flag(&mut args, "--every").and_then(|x| x.parse().ok()).unwrap_or(45);
     let iroh_relay = take_flag(&mut args, "--iroh-relay");
+    let since = take_flag(&mut args, "--since").unwrap_or_default();
     let serve: u64 = take_flag(&mut args, "--serve").and_then(|x| x.parse().ok()).unwrap_or(0);
     let take_switch = |args: &mut Vec<String>, flag: &str| -> bool {
         match args.iter().position(|a| a == flag) {
@@ -445,6 +462,7 @@ fn run() -> Result<()> {
             let l = app.create_list(group, &arg(1)?).map_err(|e| anyhow!("{e}"))?;
             println!("created list '{}' in '{}' ({})", l.name, l.group_name, l.doc.short());
         }
+        "journal" => println!("{}", journal_json(&app, &since)?),
         "lists" => {
             let mut current = String::new();
             for l in app.lists() {
@@ -563,4 +581,25 @@ fn run() -> Result<()> {
         _ => bail!("{}", usage()),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod journal_tests {
+    #[test]
+    fn journal_prints_entries_oldest_first_from_a_day() {
+        let home = std::env::temp_dir().join(format!("kt-cli-journal-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let app = super::open(&home).unwrap();
+        let l = app.create_list(None, "Diario").unwrap();
+        for (day, text) in [("2026-11-28", "old"), ("2026-11-29", "fui al #gym"), ("2026-11-30", "hoy")] { // pinned: three days
+            app.edit(&l, |d| kt_tasks::entries::set_entry(d, None, day, "2026-11-30", "", text, 4, &[], 1).map(|_| ())).unwrap();
+        }
+        let j: serde_json::Value = serde_json::from_str(&super::journal_json(&app, "2026-11-29").unwrap()).unwrap();
+        let days: Vec<&str> = j.as_array().unwrap().iter().map(|e| e["day"].as_str().unwrap()).collect();
+        assert_eq!(days, ["2026-11-29", "2026-11-30"]); // pinned: from the 29th, oldest first
+        assert_eq!(j[0]["tags"][0], "gym"); // pinned: #words in the text count as tags
+        assert_eq!(j[0]["journal"], "Diario");
+        drop(app);
+        let _ = std::fs::remove_dir_all(&home);
+    }
 }
