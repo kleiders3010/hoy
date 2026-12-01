@@ -590,7 +590,9 @@ private fun SearchView(env: Env, list: ListItem, all: List<EntryItem>, accent: C
                     Text(tr("Mood"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 8.dp))
                     MoodRow(mood) { mood = it }
                 }
-                if (tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tags.isNotEmpty() || tag.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // a picked tag that is gone (or past the first 20) keeps its chip, so the filter can be let go
+                    if (tag.isNotEmpty() && tags.take(20).none { it.tag == tag }) FilterChip(true, { tag = "" }, label = { Text("#" + tag, maxLines = 1) }, modifier = Modifier.testTag("tag-" + tag))
                     for (t in tags.take(20)) FilterChip(tag == t.tag, { tag = if (tag == t.tag) "" else t.tag }, label = { Text("#" + t.tag + " · " + t.count, maxLines = 1) }, modifier = Modifier.testTag("tag-" + t.tag))
                 }
             }
