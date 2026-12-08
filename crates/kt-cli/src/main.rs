@@ -56,6 +56,8 @@ fn usage() -> &'static str {
   invite GROUP [--days N]      create an invite (8 words; published on the next sync)
   join-code WORD... [--relays ...] [--p2p] [--dht]
                                find an invite on every enabled layer and ask to join
+  link-code WORD... [--relays ...]
+                               link this device to your account (the code from ☰ › Show a link code)
   relay [--port P]             run a local test Nostr relay (no --home needed)
   helper-relay [--port P] [--token T]  run a helper iroh relay (no --home needed)"
 }
@@ -271,6 +273,14 @@ fn run_sync(app: App, home: &Path, relays: Option<String>, rounds: usize, every:
                     pr.peers_reached, pr.peers_tried, pr.sent, pr.confirmed, pr.received.slots_opened
                 );
             }
+            // a device linked with `link-code`: once let in, adopt the account (as the app does every round)
+            if app.linking().is_some() {
+                match app.settle_account() {
+                    Ok(c) if c.adopted => println!("  linked: this device is now part of your account"),
+                    Ok(_) => println!("  still waiting to be let in by your other device"),
+                    Err(e) => println!("  linking: {e}"),
+                }
+            }
         }
         // Open invites: today's record on every enabled layer, plus copies for every
         // remaining day on the storing layers (so a joiner finds it while we're offline).
@@ -370,6 +380,42 @@ fn run_join_code(app: App, relays: Option<String>, words: &str, p2p: P2pOpts) ->
     })
 }
 
+/// Link this device to an account from the link code its other device shows (☰ › Show a link code): the same steps
+/// as the app's link_preview + link_confirm (kt-ffi), without the confirmation screen. Rastro's coach uses it to keep
+/// its own read-only copy of the journal (2026-12-08, Kleider: "make hoy readable from the phone by Rastro").
+fn run_link_code(app: App, relays: Option<String>, words: &str) -> Result<()> {
+    use std::sync::Arc;
+    let shared = kt_net::invite_net::parse_shared(words).map_err(|e| anyhow!("{e}"))?;
+    if shared.kind == Some(kt_engine::invite::CodeKind::Invite) {
+        bail!("this is an invite to a home, not a device link code: use join-code");
+    }
+    let urls: Vec<String> = match relays {
+        Some(r) => r.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
+        None => BASELINE_RELAYS.iter().map(|s| s.to_string()).collect(),
+    };
+    let replica = app.replica();
+    let rt = tokio::runtime::Runtime::new()?;
+    rt.block_on(async {
+        let url_refs: Vec<&str> = urls.iter().map(|s| s.as_str()).collect();
+        let mb = Arc::new(kt_net::nostr::NostrMailbox::new(&url_refs, kt_net::nostr::NostrPolicy::default()));
+        let syncer = kt_net::sync::Syncer::new(replica.clone(), vec![mb.clone() as Arc<dyn kt_net::mailbox::Mailbox>]);
+        if urls.iter().all(|u| u.starts_with("wss://")) {
+            kt_net::relays::install_resolver(&syncer, &mb);
+        }
+        let layers = kt_net::invite_net::InviteLayers { p2p: None, dht: None, nostr: Some(mb.clone()), helpers: None, lan: None };
+        let direct: Vec<_> = shared.direct.into_iter().collect();
+        let Some((rec, source)) =
+            kt_net::invite_net::fetch(&layers, &shared.code, kt_engine::invite::CodeKind::Link, &direct, Duration::from_millis(0)).await
+        else {
+            bail!("no link code found for these words (check them; a code lasts 4 hours)");
+        };
+        app.begin_link(&rec).map_err(|e| anyhow!("{e}"))?;
+        syncer.sync_once().await; // posts the link request where the account's devices look
+        println!("link requested via {source:?}: your other device lets this one in on its next sync (then run `kt sync`)");
+        Ok::<(), anyhow::Error>(())
+    })
+}
+
 fn run() -> Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(|a| a.as_str()) == Some("helper-relay") {
@@ -436,6 +482,10 @@ fn run() -> Result<()> {
     if cmd == "join-code" {
         let words = args[1..].join(" ");
         return run_join_code(app, relays_flag, &words, p2p);
+    }
+    if cmd == "link-code" {
+        let words = args[1..].join(" ");
+        return run_link_code(app, relays_flag, &words);
     }
     match cmd.as_str() {
         "init" => println!("device ready: {}", &device_key(&app.with(|r| r.device_public()))[..16]),
