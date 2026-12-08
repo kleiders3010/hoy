@@ -383,7 +383,7 @@ fn run_join_code(app: App, relays: Option<String>, words: &str, p2p: P2pOpts) ->
 /// Link this device to an account from the link code its other device shows (☰ › Show a link code): the same steps
 /// as the app's link_preview + link_confirm (kt-ffi), without the confirmation screen. Rastro's coach uses it to keep
 /// its own read-only copy of the journal (2026-12-08, Kleider: "make hoy readable from the phone by Rastro").
-fn run_link_code(app: App, relays: Option<String>, words: &str) -> Result<()> {
+fn run_link_code(app: App, relays: Option<String>, words: &str, p2p: P2pOpts) -> Result<()> {
     use std::sync::Arc;
     let shared = kt_net::invite_net::parse_shared(words).map_err(|e| anyhow!("{e}"))?;
     if shared.kind == Some(kt_engine::invite::CodeKind::Invite) {
@@ -402,8 +402,16 @@ fn run_link_code(app: App, relays: Option<String>, words: &str) -> Result<()> {
         if urls.iter().all(|u| u.starts_with("wss://")) {
             kt_net::relays::install_resolver(&syncer, &mb);
         }
-        let layers = kt_net::invite_net::InviteLayers { p2p: None, dht: None, nostr: Some(mb.clone()), helpers: None, lan: None };
         let direct: Vec<_> = shared.direct.into_iter().collect();
+        // A shared link (words~ticket) carries the phone's own address: the app serves the code from the device,
+        // so reach it peer-to-peer as the app's link_preview does (kt-ffi layers()), not only through Nostr.
+        let peer = if p2p.enabled || !direct.is_empty() {
+            let cfg = kt_net::p2p::P2pConfig { relays: p2p.iroh_relays.clone(), relay_only: p2p.relay_only, portmap: true, ..Default::default() };
+            Some(kt_net::p2p::P2p::start(syncer.clone(), cfg).await.map_err(|e| anyhow!(e))?)
+        } else {
+            None
+        };
+        let layers = kt_net::invite_net::InviteLayers { p2p: peer.clone(), dht: None, nostr: Some(mb.clone()), helpers: None, lan: None };
         let Some((rec, source)) =
             kt_net::invite_net::fetch(&layers, &shared.code, kt_engine::invite::CodeKind::Link, &direct, Duration::from_millis(0)).await
         else {
@@ -485,7 +493,7 @@ fn run() -> Result<()> {
     }
     if cmd == "link-code" {
         let words = args[1..].join(" ");
-        return run_link_code(app, relays_flag, &words);
+        return run_link_code(app, relays_flag, &words, p2p);
     }
     match cmd.as_str() {
         "init" => println!("device ready: {}", &device_key(&app.with(|r| r.device_public()))[..16]),

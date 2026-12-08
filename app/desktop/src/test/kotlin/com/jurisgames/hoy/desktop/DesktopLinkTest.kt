@@ -49,7 +49,8 @@ class DesktopLinkTest {
         desk.createList(null, "Desk notes")
         val words = phone.linkCode().link // pasted as a link (the words work the same)
         check(words.startsWith("https://apps.jurisgames.com/hoy/link#")) { words }
-        phone.syncNow() // the link record goes out
+        // No phone.syncNow() here on purpose: showing the code must put it out by itself. A phone that went to the
+        // background before its next round never published it (2026-12-08, Rastro's link found nothing).
 
         rule.setContent { HoyApp(desk) }
         rule.onNodeWithTag("linkThis").performClick()
